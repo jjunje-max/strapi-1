@@ -10447,6 +10447,7 @@ __metadata:
     "@mux/mux-player-react": "npm:3.1.0"
     "@reduxjs/toolkit": "npm:1.9.7"
     "@strapi/admin": "npm:5.33.3"
+    "@strapi/database": "npm:5.33.3"
     "@strapi/design-system": "npm:2.1.2"
     "@strapi/icons": "npm:2.1.2"
     "@strapi/provider-upload-local": "npm:5.33.3"
