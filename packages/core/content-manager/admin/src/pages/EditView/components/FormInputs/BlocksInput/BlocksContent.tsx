@@ -1,5 +1,6 @@
 import * as React from 'react';
 
+import { useIsMobile } from '@strapi/admin/strapi-admin';
 import {
   Box,
   BoxComponent,
@@ -9,7 +10,7 @@ import {
   IconButtonComponent,
   useComposedRefs,
 } from '@strapi/design-system';
-import { Drag } from '@strapi/icons';
+import { Drag, ArrowUp, ArrowDown } from '@strapi/icons';
 import { useIntl } from 'react-intl';
 import { Editor, Range, Transforms } from 'slate';
 import { ReactEditor, type RenderElementProps, type RenderLeafProps, Editable } from 'slate-react';
@@ -119,15 +120,106 @@ const DragIconButton = styled<IconButtonComponent<'div'>>(IconButton)<{
   }
 `;
 
+type ReorderButtonsProps = {
+  disabled: boolean;
+  showMoveUp: boolean;
+  showMoveDown: boolean;
+  upOrder: number;
+  downOrder: number;
+  onMoveUp: (e: React.MouseEvent) => void;
+  onMoveDown: (e: React.MouseEvent) => void;
+};
+
+const ReorderButton = styled(IconButton)`
+  svg {
+    min-width: ${({ theme }) => theme.spaces[3]};
+  }
+`;
+
+const ReorderButtons = ({
+  disabled,
+  showMoveUp,
+  showMoveDown,
+  upOrder,
+  downOrder,
+  onMoveUp,
+  onMoveDown,
+}: ReorderButtonsProps) => {
+  const { formatMessage } = useIntl();
+
+  return (
+    <Box position="relative" minWidth="3.2rem" contentEditable={false}>
+      <Flex
+        position="absolute"
+        top="0"
+        bottom="0"
+        left="0"
+        direction="column"
+        justifyContent="flex-start"
+        alignItems="center"
+        contentEditable={false}
+      >
+        <ReorderButton
+          variant="ghost"
+          onClick={onMoveUp}
+          disabled={disabled}
+          aria-hidden={!showMoveUp}
+          tabIndex={showMoveUp ? 0 : -1}
+          label={formatMessage({
+            id: getTranslation('components.DynamicZone.move-up'),
+            defaultMessage: 'Move up',
+          })}
+          size="XS"
+          style={{
+            order: upOrder,
+            visibility: showMoveUp ? 'visible' : 'hidden',
+            pointerEvents: showMoveUp ? 'auto' : 'none',
+          }}
+        >
+          <ArrowUp />
+        </ReorderButton>
+
+        <ReorderButton
+          variant="ghost"
+          onClick={onMoveDown}
+          disabled={disabled}
+          aria-hidden={!showMoveDown}
+          tabIndex={showMoveDown ? 0 : -1}
+          label={formatMessage({
+            id: getTranslation('components.DynamicZone.move-down'),
+            defaultMessage: 'Move down',
+          })}
+          size="XS"
+          style={{
+            order: downOrder,
+            visibility: showMoveDown ? 'visible' : 'hidden',
+            pointerEvents: showMoveDown ? 'auto' : 'none',
+          }}
+        >
+          <ArrowDown />
+        </ReorderButton>
+      </Flex>
+    </Box>
+  );
+};
+
 type Direction = {
   setDragDirection: (direction: DragDirection) => void;
   dragDirection: DragDirection | null;
+};
+
+type SelectionTopLevel = {
+  anchor: number;
+  focus: number;
 };
 
 type DragAndDropElementProps = Direction & {
   children: RenderElementProps['children'];
   index: Array<number>;
   dragHandleTopMargin?: CSSProperties['marginTop'];
+  disabled: boolean;
+  name: string;
+  onMoveBlock: (newIndex: Array<number>, currentIndex: Array<number>) => void;
 };
 
 const DragAndDropElement = ({
@@ -136,13 +228,240 @@ const DragAndDropElement = ({
   setDragDirection,
   dragDirection,
   dragHandleTopMargin,
+  disabled,
+  name,
+  onMoveBlock,
 }: DragAndDropElementProps) => {
-  const { editor, disabled, name, setLiveText } = useBlocksEditorContext('drag-and-drop');
   const { formatMessage } = useIntl();
+  const isDragAndDropEnabled = !disabled;
   const [dragVisibility, setDragVisibility] = React.useState<CSSProperties['visibility']>('hidden');
+
+  const [{ handlerId, isDragging, isOverDropTarget, direction }, blockRef, dropRef, dragRef] =
+    useDragAndDrop(isDragAndDropEnabled, {
+      type: `${ItemTypes.BLOCKS}_${name}`,
+      index,
+      item: {
+        index,
+        displayedValue: children,
+      },
+      onDropItem(currentIndex, newIndex) {
+        if (newIndex) onMoveBlock(newIndex, currentIndex);
+      },
+    });
+
+  const composedBoxRefs = useComposedRefs(blockRef, dropRef);
+
+  // Set Drag direction before loosing state while dragging
+  React.useEffect(() => {
+    if (direction) {
+      setDragDirection(direction);
+    }
+  }, [direction, setDragDirection]);
+
+  return (
+    <Wrapper ref={composedBoxRefs} $isOverDropTarget={isOverDropTarget}>
+      {isOverDropTarget && (
+        <DropPlaceholder
+          borderStyle="solid"
+          borderColor="secondary200"
+          borderWidth="2px"
+          width="calc(100% - 24px)"
+          marginLeft="auto"
+          dragDirection={dragDirection}
+          // For list items placeholder reduce the margin around
+          placeholderMargin={children.props.as && children.props.as === 'li' ? 1 : 2}
+        />
+      )}
+      {isDragging ? (
+        <CloneDragItem dragHandleTopMargin={dragHandleTopMargin}>{children}</CloneDragItem>
+      ) : (
+        <DragItem
+          ref={dragRef}
+          data-handler-id={handlerId}
+          gap={2}
+          paddingLeft={2}
+          alignItems="start"
+          onDragStart={
+            isDragAndDropEnabled
+              ? (event) => {
+                  const target = event.target as HTMLElement;
+                  const currentTarget = event.currentTarget as HTMLElement;
+
+                  // Dragging action should only trigger drag event when button is dragged, however update styles on the whole dragItem.
+                  if (target.getAttribute('role') !== 'button') {
+                    event.preventDefault();
+                  } else {
+                    // Setting styles using dragging state is not working, so set it on current target element as nodes get dragged
+                    currentTarget.style.opacity = '0.5';
+                  }
+                }
+              : undefined
+          }
+          onDragEnd={
+            isDragAndDropEnabled
+              ? (event) => {
+                  const currentTarget = event.currentTarget as HTMLElement;
+                  currentTarget.style.opacity = '1';
+                }
+              : undefined
+          }
+          onMouseMove={() => setDragVisibility('visible')}
+          onSelect={() => setDragVisibility('visible')}
+          onMouseLeave={() => setDragVisibility('hidden')}
+          aria-disabled={disabled}
+          $dragVisibility={dragVisibility}
+        >
+          <DragIconButton
+            tag="div"
+            contentEditable={false}
+            role="button"
+            tabIndex={0}
+            withTooltip={false}
+            label={formatMessage({
+              id: getTranslation('components.DragHandle-label'),
+              defaultMessage: 'Drag',
+            })}
+            onClick={(e) => e.stopPropagation()}
+            aria-disabled={disabled}
+            disabled={disabled}
+            draggable={isDragAndDropEnabled}
+            // For some blocks top margin added to drag handle to align at the text level
+            $dragHandleTopMargin={dragHandleTopMargin}
+          >
+            <Drag color="primary500" />
+          </DragIconButton>
+          {children}
+        </DragItem>
+      )}
+    </Wrapper>
+  );
+};
+
+type ReorderElementProps = {
+  children: RenderElementProps['children'];
+  index: Array<number>;
+  disabled: boolean;
+  totalBlocks: number;
+  selectionTopLevel: SelectionTopLevel | null;
+  onMoveBlock: (newIndex: Array<number>, currentIndex: Array<number>) => void;
+  editor: Editor;
+};
+
+/**
+ * Mobile alternative to DnD: use up/down arrows to move a block.
+ * Only supported for top-level draggable blocks (path length === 1).
+ */
+const ReorderElement = ({
+  children,
+  index,
+  disabled,
+  totalBlocks,
+  selectionTopLevel,
+  onMoveBlock,
+  editor,
+}: ReorderElementProps) => {
+  const currentBlockIndex = index.length === 1 ? index[0] : null;
+  const canMoveUp = currentBlockIndex !== null && currentBlockIndex > 0;
+  const canMoveDown = currentBlockIndex !== null && currentBlockIndex < totalBlocks - 1;
+
+  const isBlockInFocus =
+    currentBlockIndex !== null &&
+    !!selectionTopLevel &&
+    selectionTopLevel.anchor === currentBlockIndex &&
+    selectionTopLevel.focus === currentBlockIndex;
+
+  const handleMoveUp = React.useCallback(
+    (e: React.MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+
+      if (disabled || !canMoveUp || currentBlockIndex === null) return;
+
+      const newIndex = [currentBlockIndex - 1];
+      onMoveBlock(newIndex, [currentBlockIndex]);
+      // Keep the moved block focused so arrows/disabled state update immediately.
+      Transforms.select(editor, Editor.start(editor, newIndex));
+      ReactEditor.focus(editor);
+    },
+    [canMoveUp, currentBlockIndex, disabled, editor, onMoveBlock]
+  );
+
+  const handleMoveDown = React.useCallback(
+    (e: React.MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+
+      if (disabled || !canMoveDown || currentBlockIndex === null) return;
+
+      const newIndex = [currentBlockIndex + 1];
+      onMoveBlock(newIndex, [currentBlockIndex]);
+      // Keep the moved block focused so arrows/disabled state update immediately.
+      Transforms.select(editor, Editor.start(editor, newIndex));
+      ReactEditor.focus(editor);
+    },
+    [canMoveDown, currentBlockIndex, disabled, editor, onMoveBlock]
+  );
+
+  const showMoveUp = isBlockInFocus && canMoveUp;
+  const showMoveDown = isBlockInFocus && canMoveDown;
+  const upOrder = canMoveUp ? 1 : 2;
+  const downOrder = canMoveUp ? 2 : 1;
+
+  return (
+    <DragItem
+      gap={2}
+      paddingLeft={2}
+      alignItems="start"
+      aria-disabled={disabled}
+      $dragVisibility="hidden"
+    >
+      <ReorderButtons
+        disabled={disabled}
+        showMoveUp={showMoveUp}
+        showMoveDown={showMoveDown}
+        upOrder={upOrder}
+        downOrder={downOrder}
+        onMoveUp={handleMoveUp}
+        onMoveDown={handleMoveDown}
+      />
+      {children}
+    </DragItem>
+  );
+};
+
+type ReorderWrapperProps = Direction & {
+  children: RenderElementProps['children'];
+  index: Array<number>;
+  dragHandleTopMargin?: CSSProperties['marginTop'];
+  disabled: boolean;
+  totalBlocks: number;
+  selectionTopLevel: SelectionTopLevel | null;
+  name: string;
+  editor: Editor;
+  setLiveText: (text: string) => void;
+};
+
+const ReorderWrapper = ({
+  children,
+  index,
+  setDragDirection,
+  dragDirection,
+  dragHandleTopMargin,
+  disabled,
+  totalBlocks,
+  selectionTopLevel,
+  name,
+  editor,
+  setLiveText,
+}: ReorderWrapperProps) => {
+  const { formatMessage } = useIntl();
+  const isMobile = useIsMobile();
 
   const handleMoveBlock = React.useCallback(
     (newIndex: Array<number>, currentIndex: Array<number>) => {
+      // Avoid doing a move (and forcing rerenders) if the item is dropped back to the same index.
+      if (newIndex[0] === currentIndex[0]) return;
+
       Transforms.moveNodes(editor, {
         at: currentIndex,
         to: newIndex,
@@ -168,101 +487,33 @@ const DragAndDropElement = ({
     [editor, formatMessage, name, setLiveText]
   );
 
-  const [{ handlerId, isDragging, isOverDropTarget, direction }, blockRef, dropRef, dragRef] =
-    useDragAndDrop(!disabled, {
-      type: `${ItemTypes.BLOCKS}_${name}`,
-      index,
-      item: {
-        index,
-        displayedValue: children,
-      },
-      onDropItem(currentIndex, newIndex) {
-        if (newIndex) handleMoveBlock(newIndex, currentIndex);
-      },
-    });
-
-  const composedBoxRefs = useComposedRefs(blockRef, dropRef);
-
-  // Set Drag direction before loosing state while dragging
-  React.useEffect(() => {
-    if (direction) {
-      setDragDirection(direction);
-    }
-  }, [direction, setDragDirection]);
-
-  // On selection change hide drag handle
-  React.useEffect(() => {
-    setDragVisibility('hidden');
-  }, [editor.selection]);
-
   return (
-    <Wrapper ref={composedBoxRefs} $isOverDropTarget={isOverDropTarget}>
-      {isOverDropTarget && (
-        <DropPlaceholder
-          borderStyle="solid"
-          borderColor="secondary200"
-          borderWidth="2px"
-          width="calc(100% - 24px)"
-          marginLeft="auto"
-          dragDirection={dragDirection}
-          // For list items placeholder reduce the margin around
-          placeholderMargin={children.props.as && children.props.as === 'li' ? 1 : 2}
-        />
-      )}
-      {isDragging ? (
-        <CloneDragItem dragHandleTopMargin={dragHandleTopMargin}>{children}</CloneDragItem>
-      ) : (
-        <DragItem
-          ref={dragRef}
-          data-handler-id={handlerId}
-          gap={2}
-          paddingLeft={2}
-          alignItems="start"
-          onDragStart={(event) => {
-            const target = event.target as HTMLElement;
-            const currentTarget = event.currentTarget as HTMLElement;
-
-            // Dragging action should only trigger drag event when button is dragged, however update styles on the whole dragItem.
-            if (target.getAttribute('role') !== 'button') {
-              event.preventDefault();
-            } else {
-              // Setting styles using dragging state is not working, so set it on current target element as nodes get dragged
-              currentTarget.style.opacity = '0.5';
-            }
-          }}
-          onDragEnd={(event) => {
-            const currentTarget = event.currentTarget as HTMLElement;
-            currentTarget.style.opacity = '1';
-          }}
-          onMouseMove={() => setDragVisibility('visible')}
-          onSelect={() => setDragVisibility('visible')}
-          onMouseLeave={() => setDragVisibility('hidden')}
-          aria-disabled={disabled}
-          $dragVisibility={dragVisibility}
+    <>
+      {isMobile ? (
+        <ReorderElement
+          index={index}
+          disabled={disabled}
+          totalBlocks={totalBlocks}
+          selectionTopLevel={selectionTopLevel}
+          onMoveBlock={handleMoveBlock}
+          editor={editor}
         >
-          <DragIconButton
-            tag="div"
-            contentEditable={false}
-            role="button"
-            tabIndex={0}
-            withTooltip={false}
-            label={formatMessage({
-              id: getTranslation('components.DragHandle-label'),
-              defaultMessage: 'Drag',
-            })}
-            onClick={(e) => e.stopPropagation()}
-            aria-disabled={disabled}
-            disabled={disabled}
-            draggable
-            // For some blocks top margin added to drag handle to align at the text level
-            $dragHandleTopMargin={dragHandleTopMargin}
-          >
-            <Drag color="primary500" />
-          </DragIconButton>
           {children}
-        </DragItem>
+        </ReorderElement>
+      ) : (
+        <DragAndDropElement
+          index={index}
+          setDragDirection={setDragDirection}
+          dragDirection={dragDirection}
+          dragHandleTopMargin={dragHandleTopMargin}
+          disabled={disabled}
+          name={name}
+          onMoveBlock={handleMoveBlock}
+        >
+          {children}
+        </DragAndDropElement>
       )}
-    </Wrapper>
+    </>
   );
 };
 
@@ -321,6 +572,11 @@ type BaseRenderElementProps = Direction & {
   props: RenderElementProps['children'];
   blocks: BlocksStore;
   editor: Editor;
+  disabled: boolean;
+  totalBlocks: number;
+  selectionTopLevel: SelectionTopLevel | null;
+  name: string;
+  setLiveText: (text: string) => void;
 };
 
 const baseRenderElement = ({
@@ -329,6 +585,11 @@ const baseRenderElement = ({
   editor,
   setDragDirection,
   dragDirection,
+  disabled,
+  totalBlocks,
+  selectionTopLevel,
+  name,
+  setLiveText,
 }: BaseRenderElementProps) => {
   const { element } = props;
 
@@ -343,14 +604,20 @@ const baseRenderElement = ({
   }
 
   return (
-    <DragAndDropElement
+    <ReorderWrapper
       index={nodePath}
       setDragDirection={setDragDirection}
       dragDirection={dragDirection}
       dragHandleTopMargin={block.dragHandleTopMargin}
+      disabled={disabled}
+      totalBlocks={totalBlocks}
+      selectionTopLevel={selectionTopLevel}
+      name={name}
+      editor={editor}
+      setLiveText={setLiveText}
     >
       {block.renderElement(props)}
-    </DragAndDropElement>
+    </ReorderWrapper>
   );
 };
 
@@ -362,12 +629,22 @@ interface BlocksContentProps {
 }
 
 const BlocksContent = ({ placeholder, ariaLabelId }: BlocksContentProps) => {
-  const { editor, disabled, blocks, modifiers, setLiveText, isExpandedMode } =
+  const { editor, disabled, blocks, modifiers, setLiveText, isExpandedMode, name } =
     useBlocksEditorContext('BlocksContent');
   const blocksRef = React.useRef<HTMLDivElement>(null);
   const { formatMessage } = useIntl();
   const [dragDirection, setDragDirection] = React.useState<DragDirection | null>(null);
   const { modalElement, handleConversionResult } = useConversionModal();
+
+  const selectionTopLevel = React.useMemo<SelectionTopLevel | null>(() => {
+    if (!editor.selection) return null;
+    return {
+      anchor: editor.selection.anchor.path[0],
+      focus: editor.selection.focus.path[0],
+    };
+  }, [editor.selection]);
+
+  const totalBlocks = editor.children.length;
 
   // Create renderLeaf function based on the modifiers store
   const renderLeaf = React.useCallback(
@@ -417,8 +694,29 @@ const BlocksContent = ({ placeholder, ariaLabelId }: BlocksContentProps) => {
   // Create renderElement function base on the blocks store
   const renderElement = React.useCallback(
     (props: RenderElementProps) =>
-      baseRenderElement({ props, blocks, editor, dragDirection, setDragDirection }),
-    [blocks, editor, dragDirection, setDragDirection]
+      baseRenderElement({
+        props,
+        blocks,
+        editor,
+        dragDirection,
+        setDragDirection,
+        disabled,
+        totalBlocks,
+        selectionTopLevel,
+        name,
+        setLiveText,
+      }),
+    [
+      blocks,
+      editor,
+      dragDirection,
+      setDragDirection,
+      disabled,
+      totalBlocks,
+      selectionTopLevel,
+      name,
+      setLiveText,
+    ]
   );
 
   const checkSnippet = (event: React.KeyboardEvent<HTMLElement>) => {
@@ -588,6 +886,7 @@ const BlocksContent = ({ placeholder, ariaLabelId }: BlocksContentProps) => {
       grow={1}
       width="100%"
       overflow="auto"
+      position="relative"
       fontSize={2}
       background="neutral0"
       color="neutral800"
