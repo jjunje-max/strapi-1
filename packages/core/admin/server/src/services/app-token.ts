@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { omit, difference, isNil, isEmpty, map, isArray, uniq, isNumber } from 'lodash/fp';
+import { omit, difference, isNil, isEmpty, isArray, isNumber } from 'lodash/fp';
 import permissions from '@strapi/permissions';
 import { errors } from '@strapi/utils';
 import type { Ability } from '@casl/ability';
@@ -310,7 +310,10 @@ const list = async (userId?: string | number): Promise<Array<AppToken>> => {
 /**
  * Update a token
  */
-const update = async (id: string | number, attributes: Partial<AppTokenBody>): Promise<AppToken> => {
+const update = async (
+  id: string | number,
+  attributes: Partial<AppTokenBody>
+): Promise<AppToken> => {
   const appToken = await strapi.db.query('admin::app-token').findOne({
     where: { id },
     select: SELECT_FIELDS,
@@ -338,7 +341,7 @@ const update = async (id: string | number, attributes: Partial<AppTokenBody>): P
         ...permissionDomain.create(perm),
         token: { id: appToken.id },
       }));
-      
+
       await getService('permission').createMany(permissionsWithToken);
     }
   }
@@ -401,7 +404,7 @@ const assignPermissions = async (
   const existingPermissions = await getService('permission').findMany({
     where: { token: { id: appToken.id } },
   });
-  
+
   if (existingPermissions.length > 0) {
     await getService('permission').deleteByIds(existingPermissions.map((p) => p.id));
   }
@@ -418,7 +421,7 @@ const assignPermissions = async (
       ...permissionDomain.create(perm),
       token: appToken,
     }));
-    
+
     return getService('permission').createMany(permissionsWithToken);
   }
 

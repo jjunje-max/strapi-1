@@ -84,7 +84,8 @@ export const createPostHandler = (deps: McpHandlerDependencies): Core.Middleware
           strapi,
           definitions: capabilityDefinitions,
           isDevMode: config.isDevMode(),
-          authResult: authResult.authenticated === true ? { ability: authResult.ability } : undefined,
+          authResult:
+            authResult.authenticated === true ? { ability: authResult.ability } : undefined,
         });
 
         transport = new StreamableHTTPServerTransport({
