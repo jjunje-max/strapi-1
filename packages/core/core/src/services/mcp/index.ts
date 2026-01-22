@@ -260,6 +260,8 @@ export const createMcpService = (strapi: Core.Strapi): Modules.MCP.McpService =>
 
   service.registerTool(logToolDefinition);
 
+  service.registerTool(getProjectSettingsToolDefinition);
+
   service.registerTool(listContentTypesToolDefinition);
 
   service.registerTool(getContentTypeSchemaToolDefinition);
