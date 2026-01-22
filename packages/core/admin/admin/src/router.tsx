@@ -64,7 +64,9 @@ const getInitialRoutes = (): RouteObject[] => [
   {
     path: 'me/app-tokens/:id',
     lazy: async () => {
-      const { ProtectedEditView } = await import('./pages/Me/pages/AppTokens/EditView/EditViewPage');
+      const { ProtectedEditView } = await import(
+        './pages/Me/pages/AppTokens/EditView/EditViewPage'
+      );
 
       return {
         Component: ProtectedEditView,

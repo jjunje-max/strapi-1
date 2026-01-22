@@ -121,4 +121,3 @@ const PermissionsDataManagerProvider = ({
 };
 
 export { PermissionsDataManagerProvider };
-

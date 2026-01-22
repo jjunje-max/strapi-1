@@ -188,7 +188,6 @@ export type Replace<
   TNew extends Partial<{ [key in keyof TObject]: unknown }>,
 > = Omit<TObject, keyof TNew> & TNew;
 
-
 /**
  * Utility type that creates a new type by excluding properties from the left type ({@link TLeft}) that exist in the right type ({@link TRight}).
  */

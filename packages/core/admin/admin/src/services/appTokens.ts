@@ -1,7 +1,8 @@
-import type { Permission } from '../../../shared/contracts/shared';
 import * as AppToken from '../../../shared/contracts/app-token';
 
 import { adminApi } from './api';
+
+import type { Permission } from '../../../shared/contracts/shared';
 
 const appTokensService = adminApi
   .enhanceEndpoints({
@@ -68,7 +69,10 @@ const appTokensService = adminApi
         transformResponse: (response: AppToken.Regenerate.Response) => response.data,
         invalidatesTags: (_res, _err, id) => [{ type: 'AppToken' as const, id }],
       }),
-      getAppTokenPermissions: builder.query<Permission[], AppToken.GetPermissions.Request['params']['id']>({
+      getAppTokenPermissions: builder.query<
+        Permission[],
+        AppToken.GetPermissions.Request['params']['id']
+      >({
         query: (id) => `/admin/users/me/app-tokens/${id}/permissions`,
         transformResponse: (response: AppToken.GetPermissions.Response) => response.data,
       }),
